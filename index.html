@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Cookie Clicker: Gemini Edition</title>
+    <style>
+        /* --- ESTILO (CSS) --- */
+        :root { --panel: rgba(0,0,0,0.85); --gold: #f1c40f; --accent: #e67e22; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        
+        body { 
+            margin: 0; font-family: 'Segoe UI', sans-serif; 
+            background: #111 url('https://orteil.dashnet.org/cookieclicker/img/bgBlue.jpg');
+            color: white; display: flex; flex-direction: column; height: 100vh; overflow: hidden; 
+        }
+
+        /* Área Superior: Cookie e Placar */
+        #game-top { 
+            flex: 1.2; display: flex; flex-direction: column; align-items: center; 
+            justify-content: center; position: relative; background: var(--panel); 
+            border-bottom: 4px solid #3d2b1f; 
+        }
+
+        .stats { position: absolute; top: 20px; text-align: center; width: 100%; z-index: 20; }
+        #cookies { font-size: 2.2rem; font-weight: bold; color: var(--accent); text-shadow: 2px 2px #000; }
+        #cps { font-size: 1rem; opacity: 0.8; margin-top: 5px; }
+
+        .cookie-container { position: relative; width: 280px; height: 280px; display: flex; align-items: center; justify-content: center; }
+        
+        #main-cookie { 
+            width: 190px; height: 190px; 
+            background: url('https://orteil.dashnet.org/cookieclicker/img/perfectCookie.png') no-repeat center/contain; 
+            z-index: 10; transition: transform 0.05s linear; touch-action: none; cursor: pointer;
+        }
+        #main-cookie:active { transform: scale(0.88); }
+
+        /* Cursores Orbitais */
+        .cursor-layer { position: absolute; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+        .v-cursor { 
+            position: absolute; width: 32px; height: 32px; 
+            background: url('https://orteil.dashnet.org/cookieclicker/img/cursor.png') no-repeat center/contain; 
+            transition: margin 0.1s; 
+        }
+
+        /* Área Inferior: Loja (Mobile Ready) */
+        #shop-bottom { 
+            flex: 1; background: var(--panel); overflow-y: auto; 
+            -webkit-overflow-scrolling: touch; border-top: 2px solid #555;
+        }
+        
+        .shop-header { padding: 12px; text-align: center; background: #2a1b10; font-weight: bold; font-size: 0.9rem; border-bottom: 1px solid #444; }
+
+        .item { 
+            display: flex; padding: 12px 15px; border-bottom: 1px solid #333; 
+            align-items: center; position: relative; transition: 0.1s; 
+        }
+        .item:active { background: rgba(255,255,255,0.1); }
+        .item.locked { opacity: 0.3; filter: grayscale(1); }
+
+        .icon { width: 50px; height: 50px; margin-right: 15px; background-size: cover; border-radius: 6px; border: 1px solid #555; }
+        .info { flex: 1; }
+        .name { font-weight: bold; display: block; margin-bottom: 2px; }
+        .cost { font-weight: bold; font-size: 0.85rem; }
+        .can { color: #2ecc71; } 
+        .cant { color: #e74c3c; }
+        .amt { font-size: 2.2rem; opacity: 0.15; font-weight: bold; position: absolute; right: 15px; }
+
+        /* Elementos Flutuantes */
+        .pop { position: absolute; font-weight: bold; color: white; pointer-events: none; animation: popUp 0.8s forwards; z-index: 100; text-shadow: 1px 1px 2px #000; }
+        @keyframes popUp { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-100px) rotate(10deg); } }
+
+        #credit { position: fixed; bottom: 5px; right: 10px; font-size: 10px; opacity: 0.4; z-index: 1000; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="game-top">
+        <div class="stats">
+            <div id="cookies">0 cookies</div>
+            <div id="cps">por segundo: 0.0</div>
+        </div>
+        <div class="cookie-container">
+            <div id="cursor-ring" class="cursor-layer"></div>
+            <div id="main-cookie"></div>
+        </div>
+    </div>
+
+    <div id="shop-bottom">
+        <div class="shop-header">LOJA DE ESTRUTURAS</div>
+        <div id="store-list"></div>
+    </div>
+
+    <div id="credit">Feito por Gemini A.I</div>
+
+    <script>
+        // --- LÓGICA (JAVASCRIPT) ---
+        const game = {
+            cookies: 0,
+            cps: 0,
+            clickPower: 1,
+            inventory: {}
+        };
+
+        const buildings = [
+            { id: 'cur', n: 'Cursor', c: 15, p: 0.1, img: 'https://orteil.dashnet.org/cookieclicker/img/cursor.png' },
+            { id: 'gma', n: 'Vovó', c: 100, p: 1, img: 'https://orteil.dashnet.org/cookieclicker/img/grandma.png' },
+            { id: 'far', n: 'Fazenda', c: 1100, p: 8, img: 'https://orteil.dashnet.org/cookieclicker/img/farm.png' },
+            { id: 'min', n: 'Mina', c: 12000, p: 47, img: 'https://orteil.dashnet.org/cookieclicker/img/mine.png' },
+            { id: 'fac', n: 'Fábrica', c: 130000, p: 260, img: 'https://orteil.dashnet.org/cookieclicker/img/factory.png' },
+            { id: 'bnk', n: 'Banco', c: 1400000, p: 1400, img: 'https://orteil.dashnet.org/cookieclicker/img/bank.png' },
+            { id: 'tem', n: 'Templo', c: 20000000, p: 7800, img: 'https://orteil.dashnet.org/cookieclicker/img/temple.png' }
+        ];
+
+        // Inicializar inventário
+        buildings.forEach(b => game.inventory[b.id] = 0);
+
+        function init() {
+            const list = document.getElementById('store-list');
+            buildings.forEach(b => {
+                const div = document.createElement('div');
+                div.className = 'item locked';
+                div.id = `item-${b.id}`;
+                // pointerdown para resposta imediata no Android
+                div.addEventListener('pointerdown', (e) => { e.preventDefault(); buy(b); });
+                
+                div.innerHTML = `
+                    <div class="icon" style="background-image:url('${b.img}')"></div>
+                    <div class="info">
+                        <span class="name">${b.n}</span>
+                        <span id="cost-${b.id}" class="cost">${b.c}</span>
+                    </div>
+                    <div class="amt" id="amt-${b.id}">0</div>
+                `;
+                list.appendChild(div);
+            });
+            loadGame();
+        }
+
+        // Clique no Cookie
+        document.getElementById('main-cookie').addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            game.cookies += game.clickPower;
+            spawnText(e.pageX, e.pageY, `+${format(game.clickPower)}`);
+            animateCursors();
+            updateUI();
+        });
+
+        function buy(b) {
+            if (game.cookies >= b.c) {
+                game.cookies -= b.c;
+                game.inventory[b.id]++;
+                b.c = Math.ceil(b.c * 1.15);
+                if (b.id === 'cur') drawVisualCursors();
+                calculateStats();
+                updateUI();
+                saveGame();
+            }
+        }
+
+        function calculateStats() {
+            game.cps = buildings.reduce((acc, b) => acc + (game.inventory[b.id] * b.p), 0);
+            // Poder de clique melhora com os prédios (10% do CPS + 1)
+            game.clickPower = 1 + (game.cps * 0.1);
+        }
+
+        // Desenhar cursores girando
+        function drawVisualCursors() {
+            const ring = document.getElementById('cursor-ring');
+            ring.innerHTML = '';
+            const num = Math.min(game.inventory.cur, 40); // Limite visual
+            for(let i=0; i<num; i++) {
+                const angle = (i/num) * 360;
+                const radius = 120;
+                const x = Math.cos(angle * Math.PI/180) * radius + 140 - 16;
+                const y = Math.sin(angle * Math.PI/180) * radius + 140 - 16;
+                const c = document.createElement('div');
+                c.className = 'v-cursor';
+                c.style.left = x+'px'; c.style.top = y+'px';
+                c.style.transform = `rotate(${angle+90}deg)`;
+                ring.appendChild(c);
+            }
+        }
+
+        function animateCursors() {
+            document.querySelectorAll('.v-cursor').forEach(c => {
+                c.style.marginTop = "4px";
+                setTimeout(() => c.style.marginTop = "0px", 60);
+            });
+        }
+
+        function updateUI() {
+            document.getElementById('cookies').innerText = format(Math.floor(game.cookies)) + " cookies";
+            document.getElementById('cps').innerText = "por segundo: " + format(game.cps.toFixed(1));
+            
+            buildings.forEach(b => {
+                const itemEl = document.getElementById(`item-${b.id}`);
+                const costEl = document.getElementById(`cost-${b.id}`);
+                document.getElementById(`amt-${b.id}`).innerText = game.inventory[b.id];
+                costEl.innerText = format(b.c);
+                
+                if (game.cookies >= b.c) {
+                    itemEl.classList.remove('locked');
+                    costEl.className = 'cost can';
+                } else {
+                    itemEl.classList.add('locked');
+                    costEl.className = 'cost cant';
+                }
+            });
+        }
+
+        function format(n) {
+            if (n >= 1e9) return (n/1e9).toFixed(2) + " Bi";
+            if (n >= 1e6) return (n/1e6).toFixed(2) + " Mi";
+            return Number(n).toLocaleString('pt-BR');
+        }
+
+        function spawnText(x, y, txt) {
+            const d = document.createElement('div');
+            d.className = 'pop'; d.style.left = x+'px'; d.style.top = y+'px';
+            d.innerText = txt; document.body.appendChild(d);
+            setTimeout(() => d.remove(), 750);
+        }
+
+        // Loop de ganhos automáticos
+        setInterval(() => {
+            if (game.cps > 0) {
+                game.cookies += game.cps / 10;
+                updateUI();
+            }
+        }, 100);
+
+        // Salvamento
+        function saveGame() {
+            const saveObj = { c: game.cookies, inv: game.inventory, costs: buildings.map(b => b.c) };
+            localStorage.setItem('cookie_db', JSON.stringify(saveObj));
+        }
+
+        function loadGame() {
+            const saved = localStorage.getItem('cookie_db');
+            if (saved) {
+                const d = JSON.parse(saved);
+                game.cookies = d.c;
+                Object.assign(game.inventory, d.inv);
+                d.costs.forEach((c, i) => buildings[i].c = c);
+                calculateStats(); drawVisualCursors(); updateUI();
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
